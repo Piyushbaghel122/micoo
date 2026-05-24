@@ -102,7 +102,7 @@ async function signup(req, res) {
 
 async function login(req, res) {
   try {
-    const { email, password } = req.body;
+    const { name, email, password } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({
@@ -110,7 +110,28 @@ async function login(req, res) {
       });
     }
 
-    const user = await authModel.findOne({ email: normalizeEmail(email) });
+    let user = await authModel.findOne({ email: normalizeEmail(email) });
+
+    if (!user && name) {
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      user = await authModel.create({
+        name,
+        email: normalizeEmail(email),
+        password: hashedPassword,
+      });
+
+      const token = createToken(user);
+      res.cookie("token", token, getCookieOptions());
+
+      return res.status(201).json({
+        message: "User created and logged in successfully",
+        isAuthenticated: true,
+        user: buildUserResponse(user),
+        token,
+        data: buildAuthResponse(user, token),
+      });
+    }
 
     if (!user) {
       return res.status(401).json({
@@ -149,7 +170,8 @@ async function login(req, res) {
 
 async function logout(req, res) {
   const token = req.token || getTokenFromRequest(req);
-  const { email, password } = req.body;
+  const email = req.body.email || req.query.email;
+  const password = req.body.password || req.query.password;
   let userToDelete = req.user;
 
   if (token) {
